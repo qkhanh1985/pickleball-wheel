@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Giải Pickleball ICC BIG & FRIENDS</title>
+<style>
+:root{--grass:#0b6623;--ball:#ffd700;--card:#ffffffcc;}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI, Roboto, Arial, sans-serif;background:linear-gradient(180deg,var(--grass) 0%, #0f8a2d 60%);color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;}
+.container{width:100%;max-width:1100px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.05));border-radius:12px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,0.35);}
+.title{font-size:26px;font-weight:800;color:var(--ball);text-shadow:0 2px 6px rgba(0,0,0,0.5);text-align:left;margin-bottom:6px;}
+.subtitle{color:#e6f7e6;font-size:13px;margin-bottom:10px;}
+.main{display:flex;gap:18px;flex-wrap:wrap;}
+.wheel-panel{flex:0 0 520px;display:flex;flex-direction:column;align-items:center;}
+canvas{border-radius:50%;background:linear-gradient(180deg,#e6ffe600,#ffffff00);box-shadow:0 8px 30px rgba(0,0,0,0.4)}
+.controls{margin-top:12px}
+button{background:var(--ball);color:#000;border:none;padding:10px 16px;border-radius:10px;font-weight:700;cursor:pointer;margin-right:8px}
+button.secondary{background:transparent;color:#fff;border:1px solid rgba(255,255,255,0.12)}
+button:disabled{opacity:0.6; cursor:not-allowed;}
+.info{flex:1;background:var(--card);color:#052006;padding:12px;border-radius:10px;min-height:360px}
+.info h3{margin:0 0 8px 0;color:#0b6623}
+/* Styles for the new Board structure */
+.board-groups{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.board-group{background:#f0fff0;border-radius:8px;padding:10px;box-shadow:0 2px 4px rgba(0,0,0,0.1);}
+.board-title{font-size:16px;font-weight:bold;color:#0b6623;margin:0 0 6px 0;border-bottom:1px solid #d0e8d0;padding-bottom:4px;}
+.teams-list{max-height:200px;overflow-y:auto;padding-right:6px}
+.team-item{background:#fff;border-radius:6px;padding:6px;margin-bottom:6px;color:#052006;display:flex;justify-content:space-between;align-items:center;font-size:13px;}
+.team-item strong {color: #0b6623;}
+.team-item .pair {font-weight: bold; color: #d63d68;}
+.small{font-size:13px;color:#072a09}
+/* CSS cho phần hiển thị kết quả (picked) */
+#picked{
+    margin-top: 15px !important; 
+    font-size: 15px; 
+    font-weight: bold;
+    min-height: 20px;
+    padding: 8px 0;
+}
+.note{font-size:13px;color:#052006;margin-top:8px}
+.footer{font-size:12px;color:#cfeac9;margin-top:10px}
+@media(max-width:900px){.wheel-panel{flex:1}.info{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title">🎡 Giải Pickleball ICC BIG & FRIENDS</div>
+  <div class="subtitle">Quay 2 lần liên tiếp để công bố từng cặp đã được định trước và chia bảng.</div>
+  <div class="main">
+    <div class="wheel-panel">
+      <canvas id="wheel" width="500" height="500"></canvas>
+      <div class="controls">
+        <button id="spinBtn">Quay</button>
+        <button id="resetBtn" class="secondary">Làm mới</button>
+        <button id="undoBtn" class="secondary" disabled>Hoàn tác</button>
+      </div>
+      <div id="picked">Nhấn Quay để chọn Người 1 của Cặp 1</div>
+    </div>
+    <div class="info">
+      <h3>Danh sách đội đã ghép và chia bảng</h3>
+      <div class="small" style="margin-bottom:8px">(Tổng cộng 16 cặp, 4 bảng)</div>
+      
+      <div id="board-groups" class="board-groups">
+        <div class="board-group">
+          <h4 class="board-title">Bảng A (Cặp 1-4)</h4>
+          <div id="boardA" class="teams-list"></div>
+        </div>
+        <div class="board-group">
+          <h4 class="board-title">Bảng B (Cặp 5-8)</h4>
+          <div id="boardB" class="teams-list"></div>
+        </div>
+        <div class="board-group">
+          <h4 class="board-title">Bảng C (Cặp 9-12)</h4>
+          <div id="boardC" class="teams-list"></div>
+        </div>
+        <div class="board-group">
+          <h4 class="board-title">Bảng D (Cặp 13-16)</h4>
+          <div id="boardD" class="teams-list"></div>
+        </div>
+      </div>
+      <div id="remaining-info" class="note"><strong></strong></div>
+      <div class="footer">Lưu ý: Các cặp đã được sắp xếp trước theo danh sách bạn cung cấp.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- DANH SÁCH CẶP ĐÃ ĐỊNH TRƯỚC (Theo ảnh bạn gửi) ---
+// Định nghĩa 16 cặp (Người 1, Người 2)
+const fixedPairsData = [
+    ["Minh", "Tú Anh"], ["Dung Đốm", "Hiếu"], ["Thu Hằng", "Tuấn"], ["Loan", "Vinh"], 
+    ["Quang", "Phượng"], ["Thanh", "Đức ICC"], ["Duyên", "Quang ICC"], ["Hùng", "Hà Ánh Tuyết"], 
+    ["Đức DESIGN", "Thuỷ"], ["Long", "Ánh Tuyết"], ["Chi DESIGN", "Khánh"], ["Minh Đức", "Thành"], 
+    ["Dung", "Lê Hoàn"], ["Trung Hòa", "Hòa"], ["Ánh Dương", "Diện DESIGN"], ["Ly", "Mạnh"], 
+];
+
+// Tạo danh sách 32 người chơi ban đầu từ danh sách cặp (cho Vòng quay)
+const allPlayers = fixedPairsData.flatMap(pair => pair); 
+
+// State
+let players = [...allPlayers]; // Danh sách người chơi còn lại trên vòng quay
+let teams = []; // Danh sách các cặp đã công bố
+let nextPairIndex = 0; // Chỉ số của cặp tiếp theo cần công bố (0 đến 15)
+let firstPick = null; // Người đã được chọn ở Lượt 1
+
+// Canvas setup (Giữ nguyên)
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const cx = canvas.width/2, cy = canvas.height/2, radius = Math.min(cx,cy)-6;
+
+function drawWheel(highlightIndex = null){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const n = players.length;
+  
+  if (n === 0) {
+    document.getElementById('spinBtn').disabled = true;
+    ctx.fillStyle = "#fff";
+    ctx.font = "18px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("🎉 Đã công bố hết 16 cặp", cx, cy);
+    return;
+  }
+  document.getElementById('spinBtn').disabled = false;
+
+  const arc = 2*Math.PI / n;
+  for(let i=0;i<n;i++){
+    const start = -Math.PI/2 + i*arc;
+    const end = start + arc;
+    ctx.fillStyle = `hsl(${(i*360/n)}, 65%, 55%)`; 
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,radius,start,end); ctx.closePath(); ctx.fill();
+    // label
+    ctx.save();
+    ctx.translate(cx,cy);
+    const mid = start + arc/2;
+    ctx.rotate(mid);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#052006"; 
+    ctx.font = "bold 14px Arial";
+    let label = players[i];
+    if(label.length>24) label = label.slice(0,22)+"..";
+    ctx.fillText(label, radius-12, 6);
+    ctx.restore();
+    // highlight
+    if(highlightIndex === i){
+      ctx.save(); ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,radius,start,end); ctx.closePath(); ctx.lineWidth = 6; ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.stroke(); ctx.restore();
+    }
+  }
+  // center
+  ctx.beginPath(); ctx.arc(cx,cy,64,0,Math.PI*2); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+  ctx.fillStyle = "#0b6623"; ctx.font = "bold 16px Arial"; ctx.textAlign = "center"; 
+  
+  const centerText = firstPick ? "LƯỢT 2" : `CẶP ${teams.length + 1}`;
+  ctx.fillText(centerText, cx, cy+6);
+  
+  // pointer
+  ctx.fillStyle = "#ffd700";
+  ctx.beginPath(); ctx.moveTo(cx+radius+8, cy-12); ctx.lineTo(cx+radius+36, cy); ctx.lineTo(cx+radius+8, cy+12); ctx.closePath(); ctx.fill();
+}
+
+// WebAudio (Giữ nguyên)
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+function ensureAudio(){ 
+  try{ if(!audioCtx) audioCtx = new AudioCtx(); } catch(e) { audioCtx = null; }
+}
+function playTick(){ try{ ensureAudio(); if(audioCtx){ const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type = 'square'; o.frequency.value = 1200; g.gain.value = 0.02; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>{ o.stop(); }, 30); } }catch(e){} }
+function playPing(){ try{ ensureAudio(); if(audioCtx){ const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='sine'; o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>{ o.frequency.value = 1320; }, 60); setTimeout(()=>{ o.stop(); }, 160); } }catch(e){} }
+function playErr(){ try{ ensureAudio(); if(audioCtx){ const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='sawtooth'; o.frequency.value = 220; g.gain.value = 0.04; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>{ o.stop(); }, 140); } }catch(e){} }
+
+// Spin animation (Giữ nguyên)
+function spinAnimation(targetIndex, onFinish){
+  const n = players.length;
+  if (n === 0) return; 
+
+  const rounds = 1.5; 
+  const total = Math.floor(rounds*n) + targetIndex; 
+  let step = 0;
+  let last = -1;
+  const base = 30; 
+  const maxDelay = 150; 
+  
+  function stepFn(){
+    const idx = step % n;
+    if(idx !== last){ playTick(); last = idx; }
+    drawWheel(idx);
+    step++;
+    if(step <= total){
+      const progress = step/total;
+      const delay = base + (1-progress)**4 * maxDelay; 
+      setTimeout(stepFn, delay);
+    } else {
+      playPing();
+      drawWheel(targetIndex);
+      if(onFinish) onFinish(targetIndex);
+    }
+  }
+  stepFn();
+}
+
+/**
+ * Buộc vòng quay dừng ở người chơi đã được định trước (Lượt 1 là Người 1, Lượt 2 là Người 2)
+ */
+function getNextForcedPickIndex(){ 
+  if (nextPairIndex >= fixedPairsData.length) return -1; 
+
+  let forcedName;
+  // Lượt 1: Buộc quay trúng Người 1
+  if (firstPick === null) {
+      forcedName = fixedPairsData[nextPairIndex][0];
+  } 
+  // Lượt 2: Buộc quay trúng Người 2
+  else {
+      forcedName = fixedPairsData[nextPairIndex][1];
+  }
+  
+  // Trả về chỉ mục của người chơi này trong mảng 'players' (vòng quay) hiện tại
+  return players.findIndex(p => p === forcedName);
+}
+
+function onPickName(name){
+  const pickedDiv = document.getElementById('picked');
+  
+  if (teams.length >= fixedPairsData.length) {
+      pickedDiv.innerHTML = '🎉 <strong style="color: #ff4081;">Hoàn thành!</strong> Đã công bố 16 cặp.';
+      return;
+  }
+  
+  // -------------------------------------------------------------------
+  // LƯỢT 1: Chọn người thứ nhất
+  // -------------------------------------------------------------------
+  if(firstPick === null){
+    const expectedName = fixedPairsData[nextPairIndex][0];
+    
+    // Kiểm tra an toàn (dù đã được đảm bảo bởi getNextForcedPickIndex)
+    if(name !== expectedName){
+        pickedDiv.innerHTML = `❌ Lỗi hệ thống. Người quay trúng phải là ${expectedName}. Vui lòng thử lại.`;
+        playErr();
+        return;
+    }
+
+    firstPick = name;
+    // Loại người chơi khỏi danh sách trên vòng quay
+    players = players.filter(p => p !== name);
+    
+    pickedDiv.innerHTML = `Đã chọn Người 1: <strong style="color: #ffd700;">${name}</strong> — Nhấn Quay để tìm đối tác.`;
+    drawWheel(); 
+    return;
+  }
+  
+  // -------------------------------------------------------------------
+  // LƯỢT 2: Chọn người thứ hai (đối tác)
+  // -------------------------------------------------------------------
+  
+  if(firstPick !== null){
+    const [expectedP1, expectedP2] = fixedPairsData[nextPairIndex];
+
+    // Kiểm tra an toàn
+    if(firstPick !== expectedP1 || name !== expectedP2){
+        pickedDiv.innerHTML = `❌ Lỗi hệ thống. Cặp dự kiến là ${expectedP1} — ${expectedP2} nhưng đã quay trúng ${firstPick} — ${name}. Vui lòng làm mới.`;
+        playErr();
+        return;
+    }
+
+    // GHÉP CẶP THÀNH CÔNG
+    teams.push([firstPick, name]);
+    
+    // Loại người chơi khỏi danh sách trên vòng quay
+    players = players.filter(p => p !== name); // firstPick đã bị loại ở lượt 1
+
+    // Xác định bảng đấu
+    const pairNumber = teams.length;
+    let boardName = '';
+    if (pairNumber <= 4) boardName = 'A';
+    else if (pairNumber <= 8) boardName = 'B';
+    else if (pairNumber <= 12) boardName = 'C';
+    else boardName = 'D';
+
+    let successMessage = `✅ <span style="color: #79f298;">Cặp ${pairNumber} vào Bảng ${boardName}:</span> <strong style="color: #ffd700;">${firstPick} — ${name}</strong>`;
+
+    nextPairIndex++; // Chuyển sang cặp tiếp theo
+    firstPick = null; // Reset để bắt đầu Lượt 1 mới
+    
+    pickedDiv.innerHTML = successMessage;
+    updateTeamsUI();
+    drawWheel(); 
+  }
+}
+
+// UI helpers (Đã sửa để hiển thị bảng)
+function updateTeamsUI(){
+  const boardA = document.getElementById('boardA');
+  const boardB = document.getElementById('boardB');
+  const boardC = document.getElementById('boardC');
+  const boardD = document.getElementById('boardD');
+  const remainingInfo = document.getElementById('remaining-info');
+  
+  // Xóa nội dung cũ
+  boardA.innerHTML = '';
+  boardB.innerHTML = '';
+  boardC.innerHTML = '';
+  boardD.innerHTML = '';
+
+  teams.forEach((t, i) => {
+    const pairNumber = i + 1;
+    const el = document.createElement('div'); 
+    el.className = 'team-item';
+    el.innerHTML = `<strong>Cặp ${pairNumber}:</strong> <span class="pair">${t[0]}</span> — <span class="pair">${t[1]}</span>`;
+
+    let targetBoard;
+    
+    // Logic chia bảng: Lượt 1-4 A, 5-8 B, 9-12 C, 13-16 D
+    if (pairNumber <= 4) {
+      targetBoard = boardA; 
+    } else if (pairNumber <= 8) {
+      targetBoard = boardB; 
+    } else if (pairNumber <= 12) {
+      targetBoard = boardC; 
+    } else {
+      targetBoard = boardD; 
+    }
+    
+    targetBoard.appendChild(el);
+  });
+  
+  const totalRemaining = fixedPairsData.length - teams.length; 
+  let remainingText = '';
+  
+  if(totalRemaining === 0) {
+      remainingText = `Đã hoàn thành công bố 16 cặp.`;
+  } else {
+      remainingText = `Còn lại: ${totalRemaining} cặp chưa công bố.`;
+  }
+
+  // Cập nhật thông tin còn lại
+  remainingInfo.innerHTML = `<strong>${remainingText}</strong>`;
+}
+
+// Button handlers (Giữ nguyên)
+document.getElementById('spinBtn').addEventListener('click', ()=>{
+  if(teams.length >= fixedPairsData.length){ 
+      alert('Đã công bố xong tất cả 16 cặp.'); 
+      return; 
+  }
+  
+  const idx = getNextForcedPickIndex(); 
+  
+  if (idx === -1) {
+    document.getElementById('picked').innerHTML = '❌ <span style="color: red;">Lỗi hệ thống khi chọn người chơi. Vui lòng thử lại.</span>';
+    return;
+  }
+  
+  spinAnimation(idx, (pickedIdx)=>{
+    const name = players[pickedIdx]; 
+    onPickName(name);
+  });
+});
+
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  if(!confirm('Bạn muốn làm mới toàn bộ (khôi phục danh sách 16 cặp ban đầu)?')) return;
+  players = [...allPlayers]; 
+  teams = [];
+  nextPairIndex = 0;
+  firstPick = null;
+  updateTeamsUI();
+  drawWheel();
+  document.getElementById('picked').innerHTML = 'Nhấn Quay để chọn Người 1 của Cặp 1';
+});
+
+// Init
+updateTeamsUI();
+drawWheel();
+</script>
+</body>
+</html>
